@@ -10,9 +10,10 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 // Import your own MecanumDrive class
-import org.firstinspires.ftc.teamcode.MecanumDrive;
+import org.firstinspires.ftc.teamcode.NewBotMecanumDrive;
 import org.firstinspires.ftc.teamcode.PinpointLocalizer;
 
 @TeleOp(name = "NEW BOT Main Drive ")
@@ -20,12 +21,16 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
     @Override
     public void runOpMode() throws InterruptedException {
         // Initialize the MecanumDrive class, which handles hardware setup and PinpointLocalizer
-        MecanumDrive drive = new MecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
+        NewBotMecanumDrive drive = new NewBotMecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
         DcMotor feeder1 = hardwareMap.dcMotor.get("feeder1");
         CRServo feeder2 = hardwareMap.crservo.get("feeder2");
         DcMotor nectar = hardwareMap.dcMotor.get("nectar");
         DcMotor pollen = hardwareMap.dcMotor.get("pollen");
         DcMotor intake = hardwareMap.dcMotor.get("intake");
+
+        intake.setDirection(DcMotorSimple.Direction.REVERSE);
+        nectar.setDirection(DcMotorSimple.Direction.REVERSE);
+        feeder1.setDirection(DcMotorSimple.Direction.REVERSE);
 
 
         boolean isFieldCentric = true;
@@ -160,13 +165,13 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
             }
 
             // Right trigger for feeder 1, which is pollen
-            if (gamepad2.right_trigger > 0.1) {
+            if (gamepad2.left_trigger > 0.1) {
                 feeder1.setPower(1);
             } else {
                 feeder1.setPower(0);
             }
             // Left trigger for feeder 2, which is nectar
-            if (gamepad2.left_trigger > 0.1) {
+            if (gamepad2.right_trigger > 0.1) {
                 feeder2.setPower(1);
             } else {
                 feeder2.setPower(0);
