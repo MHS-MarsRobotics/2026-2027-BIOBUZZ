@@ -70,14 +70,14 @@ public final class NewBotMecanumDrive {
                 RevHubOrientationOnRobot.UsbFacingDirection.BACKWARD;
 
         // drive model parameters
-        public double inPerTick = 0.00200509628;
-        public double lateralInPerTick = 0.0019527891620233705;
-        public double trackWidthTicks = -6984.019945194969;
+        public double inPerTick = 46.0 / 23221.0;
+        public double lateralInPerTick = 34.42845993630657;
+        public double trackWidthTicks = 7759.612195303886;
 
         // feedforward parameters (in tick units)
-        public double kS = 0.6324126869733404;
-        public double kV = -0.00036604345814690077;
-        public double kA = 0.000004;
+        public double kS = 0.993849405996031;
+        public double kV = 0.00035313222026507835;
+        public double kA = 0.000476;
 
         // path profile parameters (in inches)
         public double maxWheelVel = 50;
@@ -89,9 +89,9 @@ public final class NewBotMecanumDrive {
         public double maxAngAccel = Math.PI;
 
         // path controller gains
-        public double axialGain = 3;
-        public double lateralGain = 4;
-        public double headingGain = 2; // shared with turn
+        public double axialGain = 2;
+        public double lateralGain = 5.5;
+        public double headingGain = 3.5; // shared with turn
 
         public double axialVelGain = 0.0;
         public double lateralVelGain = 0.0;
@@ -242,9 +242,9 @@ public final class NewBotMecanumDrive {
         rightBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-           leftBack.setDirection(DcMotorSimple.Direction.REVERSE);
-           leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
-           rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
+        rightFront.setDirection(DcMotorSimple.Direction.REVERSE);
+        rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
+        leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
 
 
         lazyImu = new LazyHardwareMapImu(hardwareMap, "imu", new RevHubOrientationOnRobot(

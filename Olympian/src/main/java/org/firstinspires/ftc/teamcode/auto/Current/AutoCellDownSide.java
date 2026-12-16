@@ -8,6 +8,7 @@ import com.acmerobotics.roadrunner.ftc.Actions;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import org.firstinspires.ftc.teamcode.MecanumDrive;
+import org.firstinspires.ftc.teamcode.NewBotMecanumDrive;
 
 
 @Autonomous(name = "Cell Down Side", group = "Autonomous")
@@ -16,7 +17,7 @@ public class AutoCellDownSide extends LinearOpMode {
     @Override
     public void runOpMode() {
         Pose2d initialPose = new Pose2d( 63,63, Math.toRadians(0));
-        MecanumDrive drive = new MecanumDrive(hardwareMap, initialPose);
+        NewBotMecanumDrive drive = new NewBotMecanumDrive(hardwareMap, initialPose);
 
         TrajectoryActionBuilder tab1 = drive.actionBuilder(initialPose)
                 .strafeTo(new Vector2d(50, 63));
