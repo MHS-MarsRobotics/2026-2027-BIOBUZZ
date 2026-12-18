@@ -1,9 +1,13 @@
 package org.firstinspires.ftc.teamcode.tele;
 
+import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.PoseVelocity2d;
 import com.acmerobotics.roadrunner.Vector2d;
 import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.LLStatus;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -15,7 +19,10 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.teamcode.Drawing;
 import org.firstinspires.ftc.teamcode.MecanumDrive;
+
+import java.util.List;
 
 @TeleOp(name="Main Field Drive", group="TeleOp")
 public class Main_FieldCentricDrive extends LinearOpMode {
@@ -31,6 +38,8 @@ public class Main_FieldCentricDrive extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
+        // Stream text telemetry simultaneously to Driver Station and FTC Dashboard
+        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
         MecanumDrive drive = new MecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
         DcMotor intake = hardwareMap.dcMotor.get("intake");
@@ -43,8 +52,12 @@ public class Main_FieldCentricDrive extends LinearOpMode {
         Limelight3A limelight = null;
         try {
             limelight = hardwareMap.get(Limelight3A.class, "limelight");
+            limelight.setPollRateHz(100);
             limelight.pipelineSwitch(0);
             limelight.start();
+
+            // Stream live Limelight 3A video stream to FTC Dashboard / Driver Station camera stream (30 FPS)
+            FtcDashboard.getInstance().startCameraStream(limelight, 30);
         } catch (Exception e) {
             telemetry.addData("Limelight Status", "Not found or failed to initialize.");
         }
@@ -108,7 +121,7 @@ public class Main_FieldCentricDrive extends LinearOpMode {
 
             // Apply Battery Voltage Compensation Scaling
             double compFlywheelPower = activeFlywheelPower * voltageScale;
-            double finalFlywheelPower = Math.max(0.0, Math.min(1.0, compFlywheelPower));
+            double finalFlywheelPower = Math.max(MIN_FLYWHEEL_POWER, Math.min(MAX_FLYWHEEL_POWER, compFlywheelPower));
 
             // Speed multiplier settings
             double speedMultiplier;
@@ -184,6 +197,22 @@ public class Main_FieldCentricDrive extends LinearOpMode {
                 feederR.setPower(0);
             }
 
+            // --- STREAM PACKETS AND FIELD OVERLAY TO FTC DASHBOARD ---
+            TelemetryPacket dashboardPacket = new TelemetryPacket();
+            dashboardPacket.put("Robot X (in)", currentPose.position.x);
+            dashboardPacket.put("Robot Y (in)", currentPose.position.y);
+            dashboardPacket.put("Robot Heading (deg)", Math.toDegrees(botHeading));
+            dashboardPacket.put("Battery Voltage (V)", currentVoltage);
+            dashboardPacket.put("Battery Comp Scale (%)", voltageScale * 100.0);
+            dashboardPacket.put("Limelight Distance (in)", limelightDistanceInches);
+
+            dashboardPacket.put("Flywheel Active", flywheelActive);
+            dashboardPacket.put("Flywheel Vel (ticks/s)", flywheel.getVelocity());
+            dashboardPacket.put("Flywheel Power", finalFlywheelPower);
+
+            Drawing.drawRobot(dashboardPacket.fieldOverlay(), currentPose);
+            FtcDashboard.getInstance().sendTelemetryPacket(dashboardPacket);
+
             // --- ENCODED FLYWHEEL TELEMETRY ---
             telemetry.addLine("\n=== ENCODED FLYWHEEL TELEMETRY ===");
             telemetry.addData("Flywheel", "Active: %b | Pwr: %.2f | Vel: %.0f ticks/s | Pos: %d | Curr: %.2f A",
@@ -203,7 +232,7 @@ public class Main_FieldCentricDrive extends LinearOpMode {
                     telemetry.addData("Target TX (X Offset)", "%.2f°", latestLimelightResult.getTx());
                     telemetry.addData("Target TY (Y Offset)", "%.2f°", latestLimelightResult.getTy());
                     telemetry.addData("Target Area (TA)", "%.2f%%", latestLimelightResult.getTa());
-                    telemetry.addData("Calculated Distance", "%.2f in", limelightDistanceInches);
+                    telemetry.addData("Calculated Distance (Method 2)", "%.2f in", limelightDistanceInches);
                     telemetry.addData("Vision Latency", "%.1f ms", latestLimelightResult.getCaptureLatency() + latestLimelightResult.getTargetingLatency());
 
                     Pose3D botpose = latestLimelightResult.getBotpose();
@@ -232,29 +261,57 @@ public class Main_FieldCentricDrive extends LinearOpMode {
         if (limelight != null) {
             limelight.stop();
         }
+        FtcDashboard.getInstance().stopCameraStream();
     }
 
     private double calculateLimelightDistance(LLResult result) {
         if (result == null || !result.isValid()) return -1.0;
 
-        // Try Botpose 3D position if available
-        Pose3D botpose = result.getBotpose();
-        if (botpose != null && (botpose.getPosition().x != 0 || botpose.getPosition().y != 0 || botpose.getPosition().z != 0)) {
-            double x = botpose.getPosition().x;
-            double y = botpose.getPosition().y;
-            double z = botpose.getPosition().z;
-            return Math.sqrt(x * x + y * y + z * z) * 39.3701; // Convert meters to inches
+        // METHOD 2 (PRIMARY): Target Space 3D Pose of detected AprilTag / fiducials
+        List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
+        if (fiducials != null && !fiducials.isEmpty()) {
+            LLResultTypes.FiducialResult fr = fiducials.get(0);
+            Pose3D targetPose = fr.getTargetPoseRobotSpace();
+            if (targetPose != null) {
+                double x = targetPose.getPosition().x;
+                double y = targetPose.getPosition().y;
+                double z = targetPose.getPosition().z;
+                double distMeters = Math.sqrt(x * x + y * y + z * z);
+                if (distMeters > 0) {
+                    return distMeters * 39.3701; // Convert meters to inches
+                }
+            }
+
+            Pose3D camPose = fr.getCameraPoseTargetSpace();
+            if (camPose != null) {
+                double x = camPose.getPosition().x;
+                double y = camPose.getPosition().y;
+                double z = camPose.getPosition().z;
+                double distMeters = Math.sqrt(x * x + y * y + z * z);
+                if (distMeters > 0) {
+                    return distMeters * 39.3701; // Convert meters to inches
+                }
+            }
         }
 
-        // Fallback: Vertical angle offset (ty) distance formula
+        // Fallback Method 1: MegaTag average tag distance in meters
+        double avgDistMeters = result.getBotposeAvgDist();
+        if (avgDistMeters > 0) {
+            return avgDistMeters * 39.3701;
+        }
+
+        // Fallback Method 3: Vertical angle offset (ty) distance formula
         double ty = result.getTy();
-        double cameraAngleDeg = 20.0;
-        double cameraHeightInches = 12.0;
-        double targetHeightInches = 36.0;
+        double cameraAngleDeg = 20.0;     // Pitch angle above horizontal
+        double cameraHeightInches = 12.0; // Lens center height off floor
+        double targetHeightInches = 36.0; // Target center height off floor
 
         double angleRad = Math.toRadians(cameraAngleDeg + ty);
         if (Math.abs(Math.tan(angleRad)) > 0.001) {
-            return Math.abs((targetHeightInches - cameraHeightInches) / Math.tan(angleRad));
+            double distance = (targetHeightInches - cameraHeightInches) / Math.tan(angleRad);
+            if (distance > 0 && distance < 300) {
+                return distance;
+            }
         }
 
         return -1.0;

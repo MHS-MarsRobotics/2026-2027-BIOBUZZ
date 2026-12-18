@@ -1,5 +1,10 @@
 package org.firstinspires.ftc.teamcode.tele;
 
+// Imports for FTC Dashboard
+import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
+
 // Imports for Road Runner
 import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.PoseVelocity2d;
@@ -7,6 +12,7 @@ import com.acmerobotics.roadrunner.Vector2d;
 
 // Imports for Limelight
 import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.LLStatus;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 
@@ -23,9 +29,12 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 
-// Import your own MecanumDrive class
+// Import your own MecanumDrive class and Drawing helper
+import org.firstinspires.ftc.teamcode.Drawing;
 import org.firstinspires.ftc.teamcode.NewBotMecanumDrive;
 import org.firstinspires.ftc.teamcode.PinpointLocalizer;
+
+import java.util.List;
 
 @TeleOp(name = "NEW BOT Main Drive ")
 public class NewBOTOlympMainDrive extends LinearOpMode {
@@ -37,14 +46,17 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
     private static final double MIN_DIST_INCHES = 43.0;
     private static final double MAX_DIST_INCHES = 125.0;
 
-    private static final double MIN_NECTAR_POWER = 0.56;
-    private static final double MAX_NECTAR_POWER = 0.67;
+    private static final double MIN_NECTAR_POWER = 0.65;
+    private static final double MAX_NECTAR_POWER = 0.76;
 
-    private static final double MIN_POLLEN_POWER = 0.53;
-    private static final double MAX_POLLEN_POWER = 0.58;
+    private static final double MIN_POLLEN_POWER = 0.61;
+    private static final double MAX_POLLEN_POWER = 0.73;
 
     @Override
     public void runOpMode() throws InterruptedException {
+        // Stream text telemetry simultaneously to Driver Station and FTC Dashboard
+        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+
         // Initialize the MecanumDrive class, which handles hardware setup and PinpointLocalizer
         NewBotMecanumDrive drive = new NewBotMecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
         DcMotor feeder1 = hardwareMap.dcMotor.get("feeder1");
@@ -59,8 +71,12 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
         Limelight3A limelight = null;
         try {
             limelight = hardwareMap.get(Limelight3A.class, "limelight");
+            limelight.setPollRateHz(100); // Poll Limelight vision data at 100 Hz
             limelight.pipelineSwitch(0);
             limelight.start();
+
+            // Stream live Limelight 3A video stream to FTC Dashboard / Driver Station camera stream (30 FPS)
+            FtcDashboard.getInstance().startCameraStream(limelight, 30);
         } catch (Exception e) {
             telemetry.addData("Limelight Status", "Not found or failed to initialize.");
         }
@@ -140,6 +156,7 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
             double autoPowerNectar = basePower;
             double autoPowerPollen = basePower;
 
+            // Use calculated Limelight distance to calculate flywheel target powers
             if (useLimelight && limelightTargetValid && limelightDistanceInches > 0) {
                 autoPowerNectar = calculateNectarPowerFromDistance(limelightDistanceInches);
                 autoPowerPollen = calculatePollenPowerFromDistance(limelightDistanceInches);
@@ -199,9 +216,9 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
             double modifier_nectar = -gamepad2.right_stick_y * 0.25; // Stick modifier range ±0.25
             double modifier_pollen = -gamepad2.left_stick_y * 0.25;  // Stick modifier range ±0.25
 
-            // Total Flywheel Power = Voltage Compensated Power + Stick Modifier (Clamped 0.0 to 1.0)
-            double totalPower_nectar = Math.max(0.0, Math.min(1.0, compPowerNectar + modifier_nectar));
-            double totalPower_pollen = Math.max(0.0, Math.min(1.0, compPowerPollen + modifier_pollen));
+            // Total Flywheel Power = Voltage Compensated Power + Stick Modifier (Clamped strictly between MIN and MAX power limits)
+            double totalPower_nectar = Math.max(MIN_NECTAR_POWER, Math.min(MAX_NECTAR_POWER, compPowerNectar + modifier_nectar));
+            double totalPower_pollen = Math.max(MIN_POLLEN_POWER, Math.min(MAX_POLLEN_POWER, compPowerPollen + modifier_pollen));
 
             // Toggle Intake Control (Gamepad 2 B) - Direction reversed when gamepad2.back held
             if (gamepad2.b && !lastBPressed) {
@@ -255,6 +272,26 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
                 feeder2.setPosition(1);
             }
 
+            // --- STREAM PACKETS AND FIELD OVERLAY TO FTC DASHBOARD ---
+            TelemetryPacket dashboardPacket = new TelemetryPacket();
+            dashboardPacket.put("Robot X (in)", currentPose.position.x);
+            dashboardPacket.put("Robot Y (in)", currentPose.position.y);
+            dashboardPacket.put("Robot Heading (deg)", Math.toDegrees(botHeading));
+            dashboardPacket.put("Battery Voltage (V)", currentVoltage);
+            dashboardPacket.put("Battery Comp Scale (%)", voltageScale * 100.0);
+            dashboardPacket.put("Limelight Distance (in)", limelightDistanceInches);
+
+            dashboardPacket.put("Pollen Flywheel Active", pollenflywheelActive);
+            dashboardPacket.put("Pollen Flywheel Vel (ticks/s)", pollen.getVelocity());
+            dashboardPacket.put("Pollen Flywheel Power", totalPower_pollen);
+
+            dashboardPacket.put("Nectar Flywheel Active", nectarflywheelActive);
+            dashboardPacket.put("Nectar Flywheel Vel (ticks/s)", nectar.getVelocity());
+            dashboardPacket.put("Nectar Flywheel Power", totalPower_nectar);
+
+            Drawing.drawRobot(dashboardPacket.fieldOverlay(), currentPose);
+            FtcDashboard.getInstance().sendTelemetryPacket(dashboardPacket);
+
             // Telemetry feedback
             telemetry.addData("Drive Mode", isFieldCentric ? "FIELD-CENTRIC [G1 Back to Switch]" : "ROBOT-CENTRIC [G1 Back to Switch]");
             telemetry.addData("Mechanism Direction", gamepad2.back ? "REVERSED (-1x)" : "NORMAL (+1x)");
@@ -281,7 +318,7 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
                     telemetry.addData("Target TX (X Offset)", "%.2f°", latestLimelightResult.getTx());
                     telemetry.addData("Target TY (Y Offset)", "%.2f°", latestLimelightResult.getTy());
                     telemetry.addData("Target Area (TA)", "%.2f%%", latestLimelightResult.getTa());
-                    telemetry.addData("Calculated Distance", "%.2f in", limelightDistanceInches);
+                    telemetry.addData("Calculated Distance (Method 2)", "%.2f in", limelightDistanceInches);
                     telemetry.addData("Vision Latency", "%.1f ms", latestLimelightResult.getCaptureLatency() + latestLimelightResult.getTargetingLatency());
 
                     Pose3D botpose = latestLimelightResult.getBotpose();
@@ -306,8 +343,8 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
             telemetry.addData("Heading (deg)", "%.2f deg", Math.toDegrees(botHeading));
             telemetry.addData("Left Stick Modifier", "%+.2f", modifier_pollen);
             telemetry.addData("Right Stick Modifier", "%+.2f", modifier_nectar);
-            telemetry.addData("Total NECTAR Flywheel Power", "%.2f (Base: %.2f, Comp: %.2f)", totalPower_nectar, autoPowerNectar, compPowerNectar);
-            telemetry.addData("Total POLLEN Flywheel Power", "%.2f (Base: %.2f, Comp: %.2f)", totalPower_pollen, autoPowerPollen, compPowerPollen);
+            telemetry.addData("Total NECTAR Flywheel Power", "%.2f [Min: %.2f, Max: %.2f]", totalPower_nectar, MIN_NECTAR_POWER, MAX_NECTAR_POWER);
+            telemetry.addData("Total POLLEN Flywheel Power", "%.2f [Min: %.2f, Max: %.2f]", totalPower_pollen, MIN_POLLEN_POWER, MAX_POLLEN_POWER);
 
             telemetry.update();
         }
@@ -315,29 +352,57 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
         if (limelight != null) {
             limelight.stop();
         }
+        FtcDashboard.getInstance().stopCameraStream();
     }
 
     private double calculateLimelightDistance(LLResult result) {
         if (result == null || !result.isValid()) return -1.0;
 
-        // Try Botpose 3D position if available
-        Pose3D botpose = result.getBotpose();
-        if (botpose != null && (botpose.getPosition().x != 0 || botpose.getPosition().y != 0 || botpose.getPosition().z != 0)) {
-            double x = botpose.getPosition().x;
-            double y = botpose.getPosition().y;
-            double z = botpose.getPosition().z;
-            return Math.sqrt(x * x + y * y + z * z) * 39.3701; // Convert meters to inches
+        // METHOD 2 (PRIMARY): Target Space 3D Pose of detected AprilTag / fiducials
+        List<LLResultTypes.FiducialResult> fiducials = result.getFiducialResults();
+        if (fiducials != null && !fiducials.isEmpty()) {
+            LLResultTypes.FiducialResult fr = fiducials.get(0);
+            Pose3D targetPose = fr.getTargetPoseRobotSpace();
+            if (targetPose != null) {
+                double x = targetPose.getPosition().x;
+                double y = targetPose.getPosition().y;
+                double z = targetPose.getPosition().z;
+                double distMeters = Math.sqrt(x * x + y * y + z * z);
+                if (distMeters > 0) {
+                    return distMeters * 39.3701; // Convert meters to inches
+                }
+            }
+
+            Pose3D camPose = fr.getCameraPoseTargetSpace();
+            if (camPose != null) {
+                double x = camPose.getPosition().x;
+                double y = camPose.getPosition().y;
+                double z = camPose.getPosition().z;
+                double distMeters = Math.sqrt(x * x + y * y + z * z);
+                if (distMeters > 0) {
+                    return distMeters * 39.3701; // Convert meters to inches
+                }
+            }
         }
 
-        // Fallback: Vertical angle offset (ty) distance formula
+        // Fallback Method 1: MegaTag average tag distance in meters
+        double avgDistMeters = result.getBotposeAvgDist();
+        if (avgDistMeters > 0) {
+            return avgDistMeters * 39.3701;
+        }
+
+        // Fallback Method 3: Vertical angle offset (ty) distance formula
         double ty = result.getTy();
-        double cameraAngleDeg = 20.0;
-        double cameraHeightInches = 12.0;
-        double targetHeightInches = 36.0;
+        double cameraAngleDeg = 20.0;     // Pitch angle above horizontal
+        double cameraHeightInches = 12.0; // Lens center height off floor
+        double targetHeightInches = 36.0; // Target center height off floor
 
         double angleRad = Math.toRadians(cameraAngleDeg + ty);
         if (Math.abs(Math.tan(angleRad)) > 0.001) {
-            return Math.abs((targetHeightInches - cameraHeightInches) / Math.tan(angleRad));
+            double distance = (targetHeightInches - cameraHeightInches) / Math.tan(angleRad);
+            if (distance > 0 && distance < 300) {
+                return distance;
+            }
         }
 
         return -1.0;

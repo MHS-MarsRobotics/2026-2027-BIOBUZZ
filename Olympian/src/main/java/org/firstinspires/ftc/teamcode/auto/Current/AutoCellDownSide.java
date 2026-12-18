@@ -20,7 +20,8 @@ public class AutoCellDownSide extends LinearOpMode {
         NewBotMecanumDrive drive = new NewBotMecanumDrive(hardwareMap, initialPose);
 
         TrajectoryActionBuilder tab1 = drive.actionBuilder(initialPose)
-                .strafeTo(new Vector2d(50, 63));
+                .strafeTo(new Vector2d(50, 63))
+                .waitSeconds(12);
 
         /*Action tab2 = tab1.endTrajectory().fresh()
                 .strafeToLinearHeading(new Vector2d(-90,-8),Math.toRadians(270))
