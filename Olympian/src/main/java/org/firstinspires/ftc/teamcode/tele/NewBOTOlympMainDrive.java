@@ -232,9 +232,9 @@ public class NewBOTOlympMainDrive extends LinearOpMode {
                 intake.setPower(0);
             }
 
-            // Toggle Flywheel Control (Left Bumper for Pollen)
-            if (gamepad2.left_bumper && !lastLBpressed) {
-                pollenflywheelActive = !pollenflywheelActive;
+                // Toggle Flywheel Control (Left Bumper for Pollen)
+                if (gamepad2.left_bumper && !lastLBpressed) {
+                    pollenflywheelActive = !pollenflywheelActive;
             }
             lastLBpressed = gamepad2.left_bumper;
 

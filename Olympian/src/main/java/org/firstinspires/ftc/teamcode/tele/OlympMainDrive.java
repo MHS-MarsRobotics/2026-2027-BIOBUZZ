@@ -15,7 +15,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import org.firstinspires.ftc.teamcode.MecanumDrive;
 import org.firstinspires.ftc.teamcode.PinpointLocalizer;
 
-@TeleOp(name = "Main Drive ")
+@TeleOp(name = "Main Drive")
 public class OlympMainDrive extends LinearOpMode {
     @Override
     public void runOpMode() throws InterruptedException {
